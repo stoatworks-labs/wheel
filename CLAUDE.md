@@ -43,12 +43,27 @@ and behaviour in it is read off the source, so a control change updates it.
 - The Track eye reads one cell a frame as one cell a frame: `./build/whtest --track`
 - A resize mid-run: `./build/whtest --resize`
 - No parameter name over 16 characters: `./build/whtest --names`
-- The pipe round-trips (still eye bitwise, cues from their frame, Fire from a cue): `tools/verify.sh`'s pipe step
-- Every check can fail: `./build/whtest --negative`
-- All of those in one run: `./build/whtest --all`
+- The host's habits (Arena 7.29), from v0.1.1: `--repeats` (three draws an instant = one draw,
+  byte for byte, and the same onsets, saccades and Track estimate: a saccade by Fire and clicks,
+  Track on a scroll, a pursuit), `--hostclock` (milliseconds from ~5e8, NOT declared: the unit
+  measured, the switch frame one host frame, not a jump; and a seconds clock), `--glstate` (a
+  default and a dirty host, every binding, three units, alignments, clear colour, blend, scissor,
+  depth, cull: all handed back, and the dirty host gets the default picture), `--alpha` (a keyed,
+  half-alpha clip through a still eye, bitwise)
+- `--construct` (no GL): the process's first constructor under 1 ms and no log folder; the first
+  line logged makes it. It must be the process's first Wheel, so main runs it first
+- `--repeat N` (any mode: checks, `--out`, `--bench`, `--pipe`) draws every instant N times at
+  one SetTime. verify.sh runs `--all --repeat 3`, and its pipe step's sixth assertion films a
+  take with saccades and the Track eye once and at `--repeat 3` and compares the bytes
+- The pipe round-trips (still eye bitwise, cues from their frame, Fire from a cue, the repeated take): `tools/verify.sh`'s pipe step
+- Every check can fail: `./build/whtest --negative` (ten perturbations, twelve assertions)
+- All of those in one run: `./build/whtest --all` (116 checks; 86 at v0.1.0)
 - No dead controls: `python3 tools/sweep.py`
 - Render cost: `./build/whtest --bench` (see README for the numbers; macOS only)
 - What a host sees: `../oxbow/build/oxbow probe build-universal/Wheel.bundle`
+- The Arena presets are current: verify.sh's "Arena presets" step runs the kit's
+  `arena_presets.py build . --check` (kit path overridable with `ARENA_PRESETS_KIT`; skipped
+  loudly without the backend checkout)
 
 Every picture check runs at 320x180 (what CI's GPU-less runner uses) and at
 1280x720, and every tolerance is derived from a lattice — one 8-bit code,
@@ -84,27 +99,76 @@ one texel — never fitted to a number this Mac printed. See AGENTS.md.
   clears to 0 on exit; `FFGLFBO::Release()` leaks the colour texture
   (`PassBuffer::Destroy()` deletes it). Every `Ensure()` happens before
   anything binds a texture.
+- **`HostGLState` (`GLState.h`) wraps InitGL and ProcessOpenGL**: saves the
+  host's state on entry, restores it on every way out, and turns blend,
+  depth, scissor and cull off while drawing. Clearing to 0 is not restoring:
+  the integrate pass's three units unwound as "clear unit 2, activate unit 0,
+  clear unit 1 on unit 0" (`ScopedSamplerActivation` resets the active unit),
+  leaving the linear copy bound on unit 1. InitGL needs it too:
+  `FFGLScreenQuad::Initialise` leaves the vertex array and array buffer at 0.
+  `--glstate` dirties all of it first.
+- **Repeat draws:** Resolume draws every instant 2+ times at one SetTime. A
+  draw whose host time moved less than `kRepeatSeconds` (0.0005) is
+  `Clock::Repeated()`: no onset, no Fire, no saccade decay, no Track grid or
+  readback; it draws with what the instant's first draw used
+  (`instantSaccade`, the kept Track velocity). More than `kMaxRepeats` (8) in
+  a row is a stopped clock. New per-instant work goes behind `!repeat`. A
+  test hook that keeps "the previous frame" keys on instants, not draws.
+- **The clock switch takes the host's own step**: until the unit is voted
+  the frame runs on the wall clock, and the frame it is decided on steps on
+  the host's clock, never wall-to-host (that clamped to 1/24 s, counted as a
+  jump and reset the onset detector). Votes are taken between counted frames
+  only.
+- **`diag::init` touches no disk** (the constructor calls it): the folder
+  (mkdir(2), never a shell), the file and the "plugin loaded" line wait for
+  the first line logged. Arena 7.29 deletes a prototype behind a slow
+  constructor.
 - `FFGLShader::Set` has no array overload: the three sub-field arrays go
   through `glUniform4fv`.
 - Parameter names must be unique — `--set` and the sweep find them by name.
 - macOS build must be universal. Verify with `lipo`, never the build log.
 - FFGL id is `WH01`, name `SW Wheel`.
+- Released v0.1.0 (2026-09-23); v0.1.1 next (the Arena presets and the host fixes above).
+
+## Arena presets
+- SW Wheel (effect, `presets/arena/Video Effects/SW Wheel/`) has seven, all Arena-only (no
+  Preset control): Pursuit Rainbow, Slow Wheel Breakup, Six Segment Diagonal, RGBW Bright
+  Whites, Beat Saccades, False Contouring, Misconverged Three-Chip. Ledger keyed `WH01`
+  (`arena_presets_embed(wheel_core … WH01)` in CMakeLists.txt).
+- **`presets/arena.json` is hand-written** (no table script): choices by option NAME, looked up
+  in `presets/arena-schema.json`; a control a preset doesn't name is written at its default.
+  Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, which `cmake/ArenaPresets.cmake` compiles in. Commit both: the
+  build only embeds the XML.
+- `keep`: Red/Green/Blue/White Width (Custom only), Audio, Mix, Output Gamma, Opacity. Fire and
+  the About block are never carried.
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a running Arena;
+  redo it when a control changes. `check` and `shots` need Arena restarted on the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled`, which writes only inside
+  Arena/Avenue, once per process; `STOATWORKS_ARENA_PRESETS=off` stops it.
 
 ## Not done yet
-- **Never loaded into Resolume on macOS.** Everything numeric is the offline
-  harness against the real plugin class. The Windows CI build of v0.1.0 passed
-  the Arena gate 8 of 9 on win-lab (Arena 7.27.1, llvmpipe) on 2026-09-23; the
-  ninth read Saccade Size and Saccade Time dead because the gate never fires a
-  saccade.
-- No OpenFX port, no factory presets. The browser demo is below.
+- **On macOS, Resolume has only checked the presets** (v0.1.1, Arena 7.29: all seven listed
+  and recalled exactly through REST, `arena_presets.py check`; drawn as stills, not checked
+  moving). Everything else numeric is the offline harness against the real plugin class.
+  v0.1.1 on Windows: WINDOWS_PENDING. The Windows CI build of v0.1.0 passed the Arena gate 8
+  of 9 on win-lab (Arena 7.27.1, llvmpipe) on 2026-09-23; the ninth read Saccade Size and
+  Saccade Time dead because the gate never fires a saccade.
+- No OpenFX port, no Preset control. The browser demo is below; it has no repeat guard.
 - The audio path has only seen the harness's synthetic spectra.
+- Known and left: gamma is applied to premultiplied colour, so over a lighter layer a keyed
+  clip's soft edges add light under a moving eye (AGENTS.md, "What does not fall out").
 
 ## Diagnostics
 
 `source/Diag.{h,cpp}` — log file only, no crash handler (this runs inside
 Resolume). It records which shader failed to compile, the GL vendor/renderer/
 version, a buffer that could not be allocated, and the host's clock unit at
-frame 60.
+frame 60 (counted frames, not repeat draws). The folder and file are made on
+the first line logged — InitGL's, or inside Resolume the preset installer's
+report when it wrote something — never by the constructor.
 
     ~/Library/Logs/wheel/wheel.YYYY-MM-DD.log             (macOS)
     %LOCALAPPDATA%\wheel\logs\wheel.YYYY-MM-DD.log          (Windows)

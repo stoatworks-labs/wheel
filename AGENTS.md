@@ -13,6 +13,11 @@ projector**: a colour wheel of filter segments in front of a DMD that holds
 each frame, and the retina that adds the colour sub-fields back together —
 correctly when the eye is still, and as the rainbow effect when it moves.
 
+Released at **v0.1.0** on 2026-09-23. **v0.1.1** adds Arena-native presets
+(seven, below) and the fixes under "Resolume's habits, found for v0.1.1" in
+the traps. On macOS Resolume has only checked its presets; v0.1.1 on Windows:
+WINDOWS_PENDING.
+
 ---
 
 ## The one idea
@@ -71,6 +76,16 @@ is slightly wrong in shape; the *position* of each sub-field is right, and
 **Nothing interpolates between frames**, because a DMD does not. The
 negative control gives it one and `--still` fails.
 
+**Gamma is applied to premultiplied colour** (found for v0.1.1, left as it
+is). The copy pass raises the clip's RGB to Output Gamma as it arrives,
+premultiplied, and the integrate pass re-encodes the sum with `1 / Gamma`
+the same way; alpha is integrated linearly beside it. On a still eye that is
+exact (`--alpha`, bitwise), and over black a moving keyed edge is exact too.
+Over a lighter layer, a partly covered pixel under a moving eye adds light:
+a keyed white bar under three-chip pursuit gives 72,72,72 at alpha 16,
+colour far above its alpha. The textbook fix would dim the colour fringes
+over black, so it was left.
+
 ---
 
 ## The shape of the code
@@ -81,8 +96,13 @@ negative control gives it one and `--still` fails.
 | `source/Controls.{h,cpp}` | What a 0..1 slider means, with inverses where a check has to hit a value exactly. |
 | `source/Onset.{h,cpp}` | Spectral flux against an adaptive floor, primed on its first frame. |
 | `source/Shaders.{h,cpp}` | Three fragment shaders: linearising copy, motion grid, integrate. |
-| `source/Wheel.{h,cpp}` | The plugin: parameters, the clock, the saccade, the Track estimate, the passes. |
-| `source/PassBuffer.{h,cpp}`, `Clock.{h,cpp}`, `Diag.{h,cpp}` | From cadence, unchanged but for the namespace. |
+| `source/Wheel.{h,cpp}` | The plugin: parameters, the clock, the saccade, the Track estimate, the passes, the repeat guard. |
+| `source/PassBuffer.{h,cpp}` | From cadence; since 2026-11-02 it allocates the colour texture alone, with no depth buffer. |
+| `source/Clock.{h,cpp}` | From cadence, and changed for v0.1.1: `Repeated()` (a draw of the same instant), the votes taken between counted frames only, and the switch frame stepped on the host's own clock. |
+| `source/Diag.{h,cpp}` | From cadence, and changed for v0.1.1: `init()` touches no disk; the folder (mkdir(2), never a shell), the file and the "plugin loaded" line wait for the first line logged. |
+| `source/GLState.h` | `HostGLState`: the host's GL state saved on entry to InitGL and ProcessOpenGL, put back on every way out (v0.1.1). |
+| `source/ArenaPresets.{h,cpp}`, `cmake/ArenaPresets.cmake` | The fleet preset kit's installer and embedder, vendored by its `sync.sh`: never edited here. |
+| `presets/arena.json` | The seven Arena presets, written by hand; `presets/arena-schema.json` is Arena's own control list (`harvest`); `presets/arena/` the XML the kit builds and the plugin compiles in. |
 | `tools/whtest/` | The offline harness: renders, checks, negative controls, benchmarks. |
 | `tools/sweep.py` | No control is silently dead. |
 | `whtest --pipe` | The fleet's filming format: raw RGBA through the real plugin on a synthetic millisecond clock, driven by a cue sheet. `runPipe` in `tools/whtest/main.cpp`. |
@@ -199,7 +219,14 @@ showing up in the sweep, not the sweep being lenient.
 `ScopedFBOBinding` restores the framebuffer and not the viewport (captured
 at the top of `ProcessOpenGL`, restored before the integrate pass). Every
 `ffglex::Scoped*` clears to 0 on exit, so every `Ensure()` happens before
-anything binds a texture. `FFGLFBO::Release()` leaks the colour texture;
+anything binds a texture. **Clearing to 0 is not restoring**, and with three
+units it is worse: `ScopedSamplerActivation` resets the active unit to 0, so
+the integrate pass's interleaved scopes over units 0 to 2 unwound by clearing
+unit 2, activating unit 0, then "clearing unit 1" on unit 0, and the linear
+copy stayed bound on unit 1 in the host's context (after DeInitGL, a deleted
+name). `HostGLState` (`GLState.h`, v0.1.1) is what puts the host back. It
+wraps InitGL too, because `FFGLScreenQuad::Initialise` leaves the vertex
+array and the array buffer at 0. `FFGLFBO::Release()` leaks the colour texture;
 `PassBuffer::Destroy()` deletes it first. `FFGLScopedFBOBinding.h` is not in
 the umbrella header. A `TEXT` parameter without `SetTextParameter` kills the
 plugin in a real host. A ranged `STANDARD` parameter cannot have a ranged
@@ -207,6 +234,86 @@ default (Bit Depth is a real `FF_TYPE_INTEGER`, which is exempt). The plugin
 registers itself from a file-scope constructor, so the core is an OBJECT
 library. `nm | grep -q` fails when grep succeeds under pipefail. `vcpkg.json`
 is invisible from the CMakeLists.
+
+### Resolume's habits, found for v0.1.1
+
+Each was a real defect, and each has a check that fails on v0.1.0's code.
+
+**Resolume draws every instant two or more times** (preview, output,
+thumbnails), SetTime repeating the same time, and every draw counted at
+least 1/240 s. Each one ran the onset detector, decayed the saccade and
+block-matched the Track grid against the grid it had just read, a shift of
+zero, so the smoothed estimate sank. `--repeats` on v0.1.0's code: Track read
+1.44 px/frame for 10.06 (about a seventh), a saccade decayed 0.223 over one
+Saccade Time for 0.368 (about 1.6 times too fast), and the three draws of
+an instant disagreed, so preview and output showed different fringes. The
+guard is `Clock::Repeated()` (`kRepeatSeconds` 0.0005, `kMaxRepeats` 8),
+compared on the clock that is driving: the host's number when there is one
+(before its unit is settled any change at all is a new instant, because the
+wall clock moves between two draws of one), the wall clock when there is
+not. A repeat runs no onset, no Fire, no saccade decay, no grid pass, mip
+chain or readback, and does not count towards the frame-60 clock log; it
+draws the instant again with what its first draw used (`instantSaccade`, the
+Track velocity kept). A Fire pressed between two draws of one instant waits
+for the next. More than 8 in a row is a stopped clock, and every draw counts
+again. **Put any new per-instant work behind `!repeat`**, or it runs on every
+draw.
+
+**A negative-control hook that keeps "the previous frame" must key on
+instants, not draws.** `SetInterpolationForTest` blends with the previous
+frame's linear copy. It used to copy the picture after drawing, on every
+draw, so a repeat blended a frame with itself. It now blits the copy buffer,
+which still holds the previous instant's frame, into `previousCopy` on an
+instant's first draw only, before pass 1 overwrites it.
+
+**The clock switch was a jump.** Until the unit is voted the frame runs on
+the wall clock. On the frame it settled, v0.1.0 stepped from the last wall
+reading to the host's: the distance between two origins (Arena's clock is
+~5e8 ms, the wall's a fraction of a second), which clamped to a 1/24 s frame
+and counted as a jump, and a jump resets the onset detector. So the first
+hit or two, about five frames in, were lost. Every step is now taken on ONE
+clock: the host's own step once its unit is known, including the frame it
+was decided on, the wall's until then. The votes are taken between counted
+frames only, so repeats cannot shorten the wall interval a vote is measured
+over. `--hostclock` sends milliseconds from 5e8, undeclared, paced in real
+time, each instant drawn three times, and a seconds clock from 100 s. The
+rest of the harness declares its unit, which is why no earlier check met it.
+
+**The host's GL state was reset, not restored** (the three-unit unwind is in
+the standing traps above). The Track readback also left `GL_PACK_ALIGNMENT`
+at 1, and `PassBuffer::Clear` set its own clear colour on every allocation
+frame. `--glstate` hands over two hosts: a default one (FFGL's bindings,
+plus a clear colour and pack and unpack alignments the plugin has no
+business touching) and a dirty one (textures on units 0 to 3 with unit 2
+active, a program, a vertex array and an array buffer, additive blending,
+scissor, depth test and culling on), over three loads (still eye, Track eye,
+three-chip pursuit) of three frames each, the first allocating every
+buffer, and InitGL under the same host. On v0.1.0's code it finds 15 states
+left changed on the default host and 66 on the dirty one. `HostGLState`
+turns blend, depth, scissor and cull off while drawing, so the dirty host
+gets the default host's picture, byte for byte.
+
+**The constructor took 5 ms.** `diag::init` made the log folder with
+`mkdir -p` through `std::system()` (a fork and an exec; Diag.cpp notes a
+quote in `$HOME` broke the command outright) and wrote the first line. Arena
+7.29 deinitialises one instance on another thread while making the next,
+and deletes the SDK's prototype mid-instantiateGL behind a slow constructor.
+**`diag::init` must not touch the disk**: the folder (mkdir(2) on each
+prefix), the file's dated name (the first `localtime_r` of a process reads
+the zone file) and the "plugin loaded" line wait for the first line logged,
+which is InitGL's. `--construct` times the process's first constructor (it
+must be the first Wheel the process makes, so main runs it first) and finds
+no log folder after it: 5,086 µs on v0.1.0's code, 30 µs now (52 µs in the
+last verify.sh run), against a 1 ms budget. It does not try a path with a
+quote in it. The one thing the constructor logs is the preset installer:
+`presetLog` calls `diag::init` and `diag::info`, so inside Arena or Avenue
+the installer's report makes the folder when it wrote or updated something
+(it is silent when its ledger says everything is current).
+
+**The Track eye reads back once an instant.** The grid pass, the mip chain
+and the 576-float readback run on an instant's first draw only, into a kept
+buffer (`gridRaw`) rather than one allocated a frame. `whtest --bench
+--repeat 3`, Track at 720p: 1.39 ms on v0.1.0's code, 0.88 ms now.
 
 ---
 
@@ -230,7 +337,14 @@ Every numeric check, one line each. "Raster" means the two the harness runs,
 | `--bits` | 8 planes == input; 4 planes == `round( k/255 · 15 ) / 15` re-encoded; **bitwise** | **Zero.** `Σ 2^b · bit_b / ( 2^B − 1 )` is `q / ( 2^B − 1 )` in exact arithmetic, and `q · 17` is an integer for B = 4 | Yes, at linear gamma (the quantisation is in linear light, and with gamma 2.2 the 8-bit linear value is not the 8-bit code) | Both |
 | `--track` | one cell a frame reads as one cell a frame; still reads still | **1% of a cell, stated not derived.** The lattice answer is exact (a whole-cell shift gives a SAD minimum of exactly zero at that shift), and the parabolic refinement adds a texture-dependent bias (0.023 cells here) because the SAD at ±1 cell is not symmetric. The still case is the smoothing's 0.5¹⁰ of a cell | Yes: SAD over 576 floats read back; the grid comes off a mip chain whose exact values differ per driver but whose minimum does not move | Both; cell sizes 10 and 40 |
 | `--resize` | still eye bitwise on the first new frame; Track reads 0.0 | **Zero** | Yes | The check IS a raster change, 320×180 → 400×200 |
-| `--negative` | nine perturbations, asserted to FAIL | n/a | Yes | 320×180 |
+| `--repeats` (v0.1.1) | three draws an instant == one draw, byte for byte, over 24–30 frames; the three draws of an instant agree; the same onset and saccade counts and Track velocity | **Zero**: the guard is on host time, not pixels | Yes | Both rasters; three scenarios: Saccade mode with Fire on frame 3 and the click train, Track on a one-cell scroll, a pursuit (the control) |
+| `--hostclock` (v0.1.1) | the unit decided right within eight frames; from the frame it is decided, every frame 1/50 s to 1e-6 s and no jump | 1e-6 s is far above double rounding at 5e8 ms (4.5e-10 measured) and far below the 1/24 s clamp a cross-clock step lands on | Yes: no pixels | 320×180, paced in real time, ms from 5e8 and s from 100 |
+| `--construct` (v0.1.1) | the process's first constructor under 1 ms; no log folder after it; the first line logged makes the folder, the file and the loaded line | 1 ms is the fleet's budget, stated not derived; the folder is a yes or a no | n/a: no GL | none; it must be the process's first Wheel |
+| `--glstate` (v0.1.1) | every saved state equal after every draw, for a default host and a dirty one; the dirty host's picture == the default host's | **Exact**: GL state is equal or it is not; the pictures bitwise | This driver only; restoration is API, not raster | 320×180; still eye, Track eye, three-chip pursuit, three frames each, and InitGL |
+| `--alpha` (v0.1.1) | a keyed, half-alpha premultiplied clip through a still eye == the input, bitwise; no transparent pixel gains colour or alpha | **Zero**, by `--still`'s argument, alpha included | Yes, as `--still` | Both rasters; RGB 2x at gamma 2.2 and linear, RGBCMY 6x at White Gain 0, three chip |
+| `--all --repeat 3` (verify.sh, v0.1.1) | all 116 checks pass with every instant drawn three times | each check's own | as each check | as each check |
+| Pipe, repeated (verify.sh, v0.1.1) | a 24-frame take (saccades by Fire and by `--tone`, then Track on a scroll) == the same take at `--repeat 3` | not a tolerance: the same bytes | — | 64×36 |
+| `--negative` | ten perturbations, twelve assertions, asserted to FAIL | n/a | Yes | 320×180 |
 | `--bench` | — | Not pass/fail | — | — |
 
 ### The negative controls
@@ -290,8 +404,9 @@ carries no trace of it; recorded here so the next person does not wonder.
 
 Everything below is `tools/verify.sh` on this machine, against a fresh
 universal Release build, driving the **real plugin class** through the real
-FFGL sequence in a headless CGL context. **86 assertions** across eleven
-suites, all passing, every picture check at 320×180 and 1280×720.
+FFGL sequence in a headless CGL context. **116 assertions** across sixteen
+suites from v0.1.1 (86 across eleven at v0.1.0), all passing, every picture
+check at 320×180 and 1280×720, and all 116 again under `--all --repeat 3`.
 
 - **A still eye returns the input bitwise**: 0 of 4,423,680 bytes differ
   per raster per case, at 1x, 2x, 3x, 4x and 6x, on the moving card, with
@@ -316,6 +431,15 @@ suites, all passing, every picture check at 320×180 and 1280×720.
 - **4 shaders compile** through `glslc`.
 - **The bundle** is universal, exports `_plugMain`, plist correct, ad-hoc
   signs; `oxbow probe` reports `SW Wheel` / `WH01` / `effect`.
+- **From v0.1.1** (2026-11-29): `--repeats` 0 bytes differ in all six
+  scenario-rasters, the same 6 saccades and 5 onsets once and thrice, Track
+  (10.0599, 0.0240) and (40.2396, 0.0960) both ways; `--hostclock` decided on
+  the fifth frame for both units, every frame after within 4.5e-10 s of 1/50,
+  no jumps; `--glstate` 0 left changed in 12 draws on each host, the dirty
+  host's picture 0 bytes from the default's; `--alpha` 0 bytes differ in all
+  eight cases; `--construct` under a millisecond, no folder until the first
+  line; the pipe's take identical at `--repeat 3`; the Arena presets step
+  (`arena_presets.py build . --check`) green.
 - **Render cost**, 60 frames after a 20-frame warm-up, `glFinish` both sides:
 
   | | defaults | pursuit, RGBCMY 6x | Track eye |
@@ -332,17 +456,26 @@ suites, all passing, every picture check at 320×180 and 1280×720.
 
 ### Assumed, or not done
 
-- ☠️ **Never loaded into Resolume on macOS.** On Windows, v0.1.0's CI build
+- ☠️ **On macOS, Resolume has only driven it through its REST API, and only
+  the presets** (v0.1.1): Arena 7.29 loads it, and every one of the seven
+  Arena presets is listed and recalls exactly (`arena_presets.py check`).
+  Each was drawn there as a still on a test picture (`arena_presets.py
+  shots`); none was checked moving. The repeat guard, the clock switch,
+  `HostGLState` and the quiet constructor are proven by the harness against
+  what Arena 7.29 does, not watched in Arena. v0.1.1 on Windows:
+  WINDOWS_PENDING. On Windows, v0.1.0's CI build
   passed the fleet Arena gate 8 of 9 in Arena 7.27.1 on llvmpipe (2026-09-23):
   it loads, registers as `SW Wheel` / `WH01` / effect, all 30 host controls
   match the declaration, it renders and the log is clean. The ninth, controls,
   read Saccade Size and Saccade Time dead: they act only during a saccade, and
   the gate sends neither an audio onset (win-lab has no sound device) nor a
   Fire press; `--saccade` and the sweep prove both. (Red dx read live in one
-  gate run and dead in the other — a gate flake.) On macOS `oxbow probe` is
-  the only host that has opened the bundle. How the controls present on
-  macOS, whether Resolume draws `Fire` as a button with one rising edge per press, and what the host's
-  blend state does on the way in are untested.
+  gate run and dead in the other — a gate flake.) How the controls present on
+  macOS, and whether Resolume draws `Fire` as a button with one rising edge
+  per press, are untested. What Arena's own GL state is on the way in is
+  unmeasured; from v0.1.1 `HostGLState` turns blend, depth, scissor and cull
+  off while drawing and `--glstate` shows a host that left them on gets the
+  default picture.
 - ☠️ **The audio path has only seen the harness's synthetic spectra.** Nobody
   has measured Resolume's 64 bins; the detector depends on nothing but "a
   hit makes some of them rise", and that is an assumption.
@@ -356,8 +489,9 @@ suites, all passing, every picture check at 320×180 and 1280×720.
 - **The Track eye is a global estimate.** It follows whatever most of the
   picture is doing, to a grid cell, with a texture-dependent bias from the
   parabolic refinement. It is not the object the viewer is looking at.
-- **No OpenFX port** (not required at 0.1.0), no factory presets. The browser
-  demo exists (2026-09-24); its CPU half is a hand port — see below.
+- **No OpenFX port** (not required at 0.1.0), and no Preset control: the
+  seven presets are Arena-native only (below). The browser demo exists
+  (2026-09-24); its CPU half is a hand port — see below.
 - **`--pipe` has filmed one test clip**, not the release video: 75 frames of
   ffmpeg's `testsrc2` at 640×360, by eye (Still clean, Pursuit fringed, a
   Fire cue saccading, RGBCMY brightening the greys, Three Chip's static
@@ -508,7 +642,58 @@ The brief said to decide and write it down.
   preset does it.
 - **Track is honest and dull here**: the kit's clips barely move, so the block
   matcher finds little. The disclosure says Pursuit is the way to see the fringe.
-- **Presets are the page's own**, disclosed as such; the plugin ships none.
+- **Presets are the page's own**, disclosed as such. The plugin has no Preset
+  control; from v0.1.1 it carries seven Arena-native presets, which are
+  Resolume's menu and not on the page.
 - Verified 2026-09-24 in headless Chrome (Metal): renders, no console errors and no
   WebGL warnings in Pursuit, Track, Saccade (Fire pressed) and Three Chip; changing
   Wheel Speed under Pursuit with the transport paused changes 31% of the pixels.
+- **v0.1.1 left the page alone.** No shader changed, so `demo/plugin.js`
+  stands and `check_shaders.py` still passes. The JS port has no repeat
+  guard. It never had the unit vote (a browser's clock is unambiguous), so
+  the clock-switch fix has nothing to port to.
+
+## Arena-native presets (v0.1.1)
+
+Seven presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`), all
+Arena-only because Wheel has no Preset control: Pursuit Rainbow, Slow Wheel
+Breakup, Six Segment Diagonal (RGBCMY at 3x, a diagonal pursuit), RGBW
+Bright Whites, Beat Saccades (needs layer audio; Fire works by hand), False
+Contouring (Bit Planes on at 4 bits) and Misconverged Three-Chip. Ledger key
+`WH01`.
+
+- **`presets/arena.json` is written by hand.** There is no table script and
+  no Preset control to mirror. Choices are by option NAME, looked up in
+  `presets/arena-schema.json`, never by position. Every control a preset does
+  not name is written at its default, so a preset looks the same whatever
+  the effect was doing.
+- **Then `arena_presets.py build <worktree>`**, run from
+  `~/Projects/infrastructure/stoatworks-backend/resolume-presets`, writes
+  `presets/arena/**.xml`, which `cmake/ArenaPresets.cmake`
+  (`arena_presets_embed(wheel_core … WH01)`) compiles in. Commit both the
+  JSON and the XML: the build only embeds the XML. verify.sh's "Arena
+  presets" step runs `build . --check` and fails on stale XML; it skips
+  loudly when the kit is missing (`ARENA_PRESETS_KIT` overrides the path).
+- **`keep` (no preset touches them):** Red, Green, Blue and White Width
+  (they only matter with Wheel Type Custom, which no preset uses), Audio
+  (what is routed in), Mix, Output Gamma (how the clip is encoded) and
+  Arena's Opacity. Fire and the About block are never carried.
+- **Values are host units**, converted through `Controls.cpp`'s mappings:
+  Pursuit Speed 0.5 is 16 px a frame, Pursuit Angle 0.125 is 45° (down and
+  right), Saccade Size 0.6 is 120 px, Saccade Time 0.5151 is 0.15 s on the
+  geometric slider, Red dx 0.625 is 2 px left, Blue dy 0.4375 1 px down,
+  Panel Rotate 0.7 is 0.4°. In Arena they were listed, recalled exactly and
+  drawn as stills, never watched moving.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>`
+  rewrites `presets/arena-schema.json` from Arena's own control list (redo it
+  when a control changes); `check` and `shots` need Arena restarted on the
+  new build, because it reads the preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process,
+  only inside Arena or Avenue. It replaces only a preset it wrote and the
+  user hasn't edited, and never deletes one, so a renamed or dropped preset
+  stays on users' disks: keep the names stable. `STOATWORKS_ARENA_PRESETS=off`
+  stops it. Its one log line goes through `presetLog`, which opens the log
+  itself (see the constructor trap above).
+  `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored
+  by the kit's `sync.sh`: fix the master, never here.

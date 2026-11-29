@@ -16,16 +16,17 @@ and blue trails on every bright edge, because red was shown first and the eye ha
 the time blue arrived. The colour bars fringe too, because it's about where each field landed
 rather than about edges. Rendered by the offline harness rather than captured from Resolume.*
 
-> **Before you rely on this:** released at **v0.1.0**, and still early days. The model is measured
+> **Before you rely on this:** this is **v0.1.1**, and it's still early days. The model is measured
 > rather than asserted, by a harness that drives the real plugin class: a still eye returns the
 > input with **0 bytes different** at all five wheel speeds on a moving clip; a pursuit of 6 px a
 > frame on a 1x wheel lands red and green **2.0000 px** apart against 2.0000 predicted, and red is
 > green shifted by exactly two pixels, bit for bit; a 2x wheel halves that to 1.0000; light is
 > conserved under motion to within 3.2e-4; a saccade's fringe decays by e⁻¹ over Saccade Time
-> to within 0.0003; and all 23 controls the sweep can reach measurably change the picture. It's
-> **never been loaded into Resolume on macOS**: the one host it's run in is the fleet's own test
-> host, `oxbow`, which reads its name, id and type.
-> On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Two controls that only act during a saccade, Saccade Size and Saccade Time, couldn't be shown moving there, because nothing fired a saccade.
+> to within 0.0003; and all 23 controls the sweep can reach measurably change the picture.
+> On macOS, Resolume has only checked v0.1.1's presets: in Arena 7.29 all seven are listed and
+> each recalls exactly through Arena's REST API, and each was drawn there as a still on a test
+> picture, never watched moving.
+> On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Two controls that only act during a saccade, Saccade Size and Saccade Time, couldn't be shown moving there, because nothing fired a saccade. v0.1.1 on Windows: WINDOWS_PENDING.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -99,6 +100,9 @@ The width of the fringe is easy to work out. On an RGB or RGBCMY wheel at 1x, re
 **a third of the Pursuit Speed apart** (12 px a frame puts them 4 px apart, and blue the same
 again past green; on RGBW it's a quarter), and a faster wheel divides that by its speed.
 Pursuit Speed is in **pixels per frame of your composition**, so the same setting is a faster eye, in pixels per second, at 60 fps than at 30.
+
+In Arena or Avenue, the seven presets in Resolume's own preset menu are a quicker way to most of
+these looks (see Presets in Resolume's preset menu).
 
 ---
 
@@ -187,6 +191,8 @@ It listens for any sudden rise across the spectrum, against a level that follows
 activity, so a run of hits raises the bar and a quiet passage lowers it. Two hits closer than
 80 ms count as one. The first frame of audio the effect hears (when it loads, or after the clock
 jumps) is taken as the starting point rather than a hit, so that frame never throws a saccade.
+Before v0.1.1 the moment the plugin switched to Resolume's clock, a few frames after loading,
+counted as a jump too, so the first hit or two could be lost. It doesn't now.
 
 ![A saccade in flight on the harness's test card: every bright edge fringes](saccade.png)
 
@@ -254,7 +260,44 @@ but it does change how much a white segment brightens, and where Bit Planes band
 the clip as already linear.
 
 The clip's alpha travels with the colour fields, so under motion an alpha edge moves and softens
-with the picture.
+with the picture. A still eye returns a keyed clip exactly, alpha and all; under a moving eye,
+over a lighter layer, its soft edges add a little light (see Known limits).
+
+---
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has seven
+presets for SW Wheel. Wheel has no Preset control of its own, so all seven are Arena-only:
+
+- **Pursuit Rainbow**: an RGB wheel at 2x, with the eye pursuing to the right at 8 px a frame.
+  Every bright edge splits into red, green and blue. It's step 1 of Start here.
+- **Slow Wheel Breakup**: an RGB wheel at **1x** under a 16 px pursuit, so red and green land
+  more than 5 px apart: the widest fringe of the seven.
+- **Six Segment Diagonal**: an RGBCMY wheel at 3x, the eye moving down and to the right
+  (Pursuit Angle an eighth of the way round) at 12 px a frame.
+- **RGBW Bright Whites**: an RGBW wheel at **White Gain** 1 under the default pursuit. Whites and
+  greys brighten, saturated colours don't.
+- **Beat Saccades**: an RGB wheel at 1x in **Saccade** mode, each hit throwing the eye 120 px and
+  settling over 0.15 s. It needs audio on the layer; **Fire** works by hand.
+- **False Contouring**: **Bit Planes** on at 4 bits under a slow 6 px pursuit, so smooth ramps
+  break into bands.
+- **Misconverged Three-Chip**: **Three Chip** with a still eye, the red panel 2 px left, the blue
+  1 px down, and **Panel Rotate** twisting the two 0.4° against green.
+
+`presets/arena.json` in the source has the exact names and values, and the groups above say what
+each value does. A preset sets every control it doesn't name back to its default, so it looks
+the same whatever you had set before.
+
+There's nothing to install. The first time Arena or Avenue loads wheel, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Wheel/` (Avenue's own folders in Avenue)
+before Resolume reads that folder, so they're there on the first launch. Loaded anywhere but
+Resolume, it writes nothing. No preset touches the four segment widths (**Red**, **Green**,
+**Blue** and **White Width**, which only matter with Wheel Type on Custom), **Audio**, **Mix**,
+**Output Gamma** or Arena's own Opacity. Wheel only replaces a preset it wrote and you haven't
+changed: edit one and yours stays, delete one and it stays gone. Delete the whole folder to get
+them all back. Set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing
+anything.
 
 ---
 
@@ -282,6 +325,12 @@ The wheel's position restarts every frame (it turns a whole number of times per 
 saccade is worked out a frame at a time, so nothing depends on how long Resolume has been
 running.
 
+Resolume draws each frame more than once, for its preview, its output and its thumbnails, at the
+same time. From v0.1.1 only the first draw of a frame moves anything: the others show the same
+picture, so the preview and the output agree, a saccade settles over the Saccade Time you set,
+and Track follows a pan at its real speed. Before, every draw counted as a frame, so a saccade
+died away too fast and Track compared the picture with itself and saw a fraction of the motion.
+
 ---
 
 ## Performance
@@ -299,8 +348,9 @@ on the machine, so treat these as upper bounds:
 **The cost is the wheel times the eye.** A still eye costs one sample per colour slice, a moving
 eye up to nine, and RGBCMY at 6x is 36 slices. At 4K under pursuit that's more than a 60 fps
 frame. If you need 4K, use RGB or RGBW and a lower Wheel Speed. Track adds a small read-back from
-the GPU every frame. The plugin keeps one picture-sized half-float copy of the clip, with
-its mip levels: about 22 MB at 1080p and 88 MB at 4K, by arithmetic rather than measurement.
+the GPU every frame; from v0.1.1 it's once a frame however many times Resolume draws it (at 720p,
+with each frame drawn three times, 1.39 ms down to 0.88 ms). The plugin keeps one picture-sized
+half-float copy of the clip, with its mip levels: about 22 MB at 1080p and 88 MB at 4K, by arithmetic rather than measurement.
 Nothing was timed inside Resolume, and nothing was timed on Windows.
 
 ---
@@ -325,6 +375,11 @@ static shot with a small moving object it correctly stays still. Very fast motio
 about a tenth of the picture's width, or a sixth of its height, per frame) is beyond what it
 searches.
 
+**Track's fringe is far narrower than the pan, or a saccade dies away too fast.** From v0.1.1 it
+shouldn't. Resolume draws each frame more than once, and before v0.1.1 every draw counted as a
+frame: Track read about a seventh of the motion, and a saccade settled much faster than its
+Saccade Time. If you still see it, it's a bug worth reporting, with the host and version.
+
 **Whites are blown out.** A white or secondary segment is pushing them past full white. Lower
 White Gain.
 
@@ -344,14 +399,19 @@ Windows  %LOCALAPPDATA%\wheel\logs\wheel.YYYY-MM-DD.log
 ```
 
 It records the GL vendor and version at load, which shader failed if one did, a buffer that
-couldn't be allocated, and the unit of the host's clock.
+couldn't be allocated, and the unit of the host's clock. From v0.1.1 the folder and the file are
+made with the first line logged, when the plugin first sets up its graphics (or, in Resolume,
+when it writes its presets), not when Resolume creates the effect.
 
 ---
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS**, and nothing has driven the controls in a host. How
-  the six groups read in the inspector, and whether Fire draws as a button, is untested.
+- **On macOS, Resolume has only checked the presets.** In Arena 7.29 all seven are listed and
+  recall exactly, and each was drawn as a still on a test picture. Nobody has watched it move
+  there or driven the controls by hand, so how the six groups read in the inspector, and whether
+  Fire draws as a button, is untested, and the v0.1.1 fixes are proven by the harness, not in
+  Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
 - **The eye is a model, not a measurement.** A pursuit is a constant speed; a saccade is a jump
   that slows exponentially, in a direction chosen for it; Track is one global estimate. Real eyes
   accelerate, overshoot and look at one thing while the background does another. Where each
@@ -366,9 +426,12 @@ couldn't be allocated, and the unit of the host's clock.
   their planes in ways that differ by model.
 - **A white segment shows the least of red, green and blue.** Real projectors differ in how they
   split a pixel across a white segment; this is the choice that leaves a saturated colour alone.
-- **A host that renders the same frame twice** (a preview and a record, say) moves a saccade on
-  twice. Nothing in FFGL tells a plugin that it happened.
-- **No presets** and no OpenFX version.
+- **A keyed clip's soft edges add a little light under a moving eye, over a lighter layer.** A
+  keyed white bar under a three-chip pursuit leaves edge pixels of grey 72 that are only 16 of
+  255 opaque, so they brighten what's beneath more than their cover allows. With a still eye a
+  keyed clip comes back exactly, and over black a moving keyed edge is exact too. The textbook
+  fix would dim the colour fringes over black, so it was left.
+- **No Preset control** (the seven presets are in Resolume's own menu) and no OpenFX version.
 - **There's a browser demo** at [wheel-demo.stoatworks-labs.com](https://wheel-demo.stoatworks-labs.com).
   It's a port to a web page, not the plugin: the shaders run in WebGL2 and any CPU
   half is rewritten in JavaScript. The page lists what it doesn't reproduce.
