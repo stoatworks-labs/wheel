@@ -1,0 +1,227 @@
+{
+  "SW Wheel": {
+    "uid": "WH01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0,
+        "drywet": true
+      },
+      {
+        "name": "Wheel Type",
+        "type": "choice",
+        "options": [
+          "RGB",
+          "RGBW",
+          "RGBCMY",
+          "Custom"
+        ],
+        "default": "RGB",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Wheel Speed",
+        "type": "choice",
+        "options": [
+          "1x",
+          "2x",
+          "3x",
+          "4x",
+          "6x"
+        ],
+        "default": "2x",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Red Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Green Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Blue Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "White Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "White Gain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Eye Mode",
+        "type": "choice",
+        "options": [
+          "Still",
+          "Pursuit",
+          "Track",
+          "Saccade"
+        ],
+        "default": "Still",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Pursuit Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Pursuit Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Saccade Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.20000000298023224
+      },
+      {
+        "name": "Saccade Time",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.41140809655189514
+      },
+      {
+        "name": "Audio",
+        "type": "choice",
+        "options": [
+          "Local",
+          "Composition",
+          "External"
+        ],
+        "default": "Composition",
+        "values": [
+          2.0,
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Bit Planes",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Bit Depth",
+        "type": "range",
+        "min": 1.0,
+        "max": 8.0,
+        "default": 6.0
+      },
+      {
+        "name": "Chip Mode",
+        "type": "choice",
+        "options": [
+          "Single Chip",
+          "Three Chip"
+        ],
+        "default": "Single Chip",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Red dx",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Red dy",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Blue dx",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Blue dy",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Panel Rotate",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Output Gamma",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      }
+    ]
+  }
+}

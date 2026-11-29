@@ -1,7 +1,10 @@
 #include "Wheel.h"
 
+#include "ArenaPresets.h"
+
 #include "Controls.h"
 #include "Diag.h"
+#include "GLState.h"
 #include "Shaders.h"
 
 //FFGLSDK.h includes every other scoped binding and omits this one (SDK
@@ -57,6 +60,18 @@ uint32_t hashInt( uint32_t seed )
 
 /// The Track eye's search, in grid cells either side.
 constexpr int kSearch = 3;
+} // namespace
+
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	wheel::diag::init();
+	wheel::diag::info( message );
+}
 } // namespace
 
 Wheel::Wheel()
@@ -185,11 +200,19 @@ Wheel::Wheel()
 	FFGLLog::LogToHost( "Created Wheel effect" );
 
 	diag::init();
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
 FFResult Wheel::InitGL( const FFGLViewportStruct* vp )
 {
+	//The quad's Initialise leaves the vertex array and the array buffer at 0
+	//rather than as the host had them. See GLState.h.
+	const HostGLState hostState;
+
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR )
 	            + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -230,6 +253,7 @@ FFResult Wheel::InitGL( const FFGLViewportStruct* vp )
 
 	gridPreviousValid = false;
 	saccadeRemaining  = 0.0;
+	instantSaccade    = 0.0;
 	onset.Reset();
 	//firePending is deliberately NOT cleared: a host pushes parameter values
 	//before InitGL, and a Fire that arrived then is still a press. The sweep
@@ -351,6 +375,10 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	const int width  = static_cast< int >( picture.Width );
 	const int height = static_cast< int >( picture.Height );
 
+	//Everything of the host's this draw touches, put back on every way out;
+	//blend, depth, scissor and cull off while it draws. See GLState.h.
+	const HostGLState hostState;
+
 	//The host's viewport, read before anything of ours changes it.
 	//ScopedFBOBinding restores the framebuffer binding and only that (SDK
 	//b1afaf9): the copy and grid passes size the viewport to their buffers,
@@ -364,11 +392,18 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	// Resolume sends milliseconds, the harness sends seconds. Nothing
 	// absolute is used: the wheel's phase is per frame, and the saccade is
 	// integrated frame by frame in double.
+	//
+	// Resolume draws one instant two or more times (preview, output,
+	// thumbnails) with the same time. A repeat draw shows what the first
+	// draw of its instant showed and advances nothing: no onset, no
+	// saccade decay, no Track estimate (which would otherwise compare the
+	// frame with itself and halve the eye's velocity on every repeat).
 	//---------------------------------------------------------------------
 	clock.Update( hostTime );
-	const double dt = clock.FrameSeconds();
+	const bool repeat = clock.Repeated();
+	const double dt   = clock.FrameSeconds();
 
-	if( ++clockFrames == 60 )
+	if( !repeat && ++clockFrames == 60 )
 		diag::info( "host clock at frame 60: raw=" + std::to_string( hostTime )
 		            + " scale=" + std::to_string( clock.ClockScale() )
 		            + " seconds=" + std::to_string( clock.Now() ) );
@@ -403,36 +438,45 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	//---------------------------------------------------------------------
 	// Audio, every frame whatever the mode, so the detector is primed and
 	// settled by the time somebody switches to Saccade. An onset this frame
-	// is a saccade this frame, not next.
+	// is a saccade this frame, not next. Once per instant: a repeat draw
+	// would otherwise run the refractory period and the flux mean down by a
+	// frame's worth each time. A Fire pressed between two draws of one
+	// instant waits for the next.
 	//---------------------------------------------------------------------
-	if( clock.Jumped() )
-		onset.Reset();
+	if( !repeat )
 	{
-		float bins[ kAudioBins ] = {};
-		int binCount             = 0;
-		if( const ParamInfo* info = FindParamInfo( PT_AUDIO ) )
+		if( clock.Jumped() )
+			onset.Reset();
 		{
-			binCount = static_cast< int >( std::min< size_t >( info->elements.size(), kAudioBins ) );
-			for( int i = 0; i < binCount; ++i )
-				bins[ i ] = info->elements[ i ].value;
+			float bins[ kAudioBins ] = {};
+			int binCount             = 0;
+			if( const ParamInfo* info = FindParamInfo( PT_AUDIO ) )
+			{
+				binCount = static_cast< int >( std::min< size_t >( info->elements.size(), kAudioBins ) );
+				for( int i = 0; i < binCount; ++i )
+					bins[ i ] = info->elements[ i ].value;
+			}
+			onset.Update( bins, binCount, dt );
 		}
-		onset.Update( bins, binCount, dt );
-	}
 
-	if( eyeMode == kEyeSaccade && onset.Fired() )
-		firePending = true;
+		if( eyeMode == kEyeSaccade && onset.Fired() )
+			firePending = true;
 
-	if( firePending )
-	{
-		firePending      = false;
-		saccadeRemaining = saccadeSize;
-		//A fresh direction per saccade, from a hash so it is random enough
-		//to look like one and the same on every run.
-		const double angle = static_cast< double >( hashInt( static_cast< uint32_t >( saccadeCount ) * 2654435761u ^ 0x9E3779B9u ) )
-		                     / 4294967296.0 * kTau;
-		saccadeDir[ 0 ] = std::cos( angle );
-		saccadeDir[ 1 ] = std::sin( angle );
-		++saccadeCount;
+		if( firePending )
+		{
+			firePending      = false;
+			saccadeRemaining = saccadeSize;
+			//A fresh direction per saccade, from a hash so it is random enough
+			//to look like one and the same on every run.
+			const double angle = static_cast< double >( hashInt( static_cast< uint32_t >( saccadeCount ) * 2654435761u ^ 0x9E3779B9u ) )
+			                     / 4294967296.0 * kTau;
+			saccadeDir[ 0 ] = std::cos( angle );
+			saccadeDir[ 1 ] = std::sin( angle );
+			++saccadeCount;
+		}
+
+		//What this instant shows, however many times it is drawn.
+		instantSaccade = saccadeRemaining;
 	}
 
 	//---------------------------------------------------------------------
@@ -456,6 +500,16 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	if( interpolateForTest && !previousCopy.Ensure( width, height, GL_RGBA16F, PassBuffer::Sampling::Nearest ) )
 		return FF_FAIL;
 
+	//The hook's previous frame is the previous INSTANT's linear copy, which
+	//is what the copy buffer still holds until pass 1 overwrites it -- taken
+	//on an instant's first draw, so its repeats blend the same two frames.
+	if( interpolateForTest && !repeat )
+	{
+		ScopedFBOBinding fbo( previousCopy.GetGLID(), ScopedFBOBinding::RB_REVERT );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, linearCopy.GetGLID() );
+		glBlitFramebuffer( 0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+	}
+
 	//---------------------------------------------------------------------
 	// 1. Copy, linearised.
 	//---------------------------------------------------------------------
@@ -472,9 +526,10 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	}
 
 	//---------------------------------------------------------------------
-	// 2. The Track eye: a coarse grid off the mip chain, read back.
+	// 2. The Track eye: a coarse grid off the mip chain, read back. Once
+	// per instant: a repeat keeps the estimate its instant made.
 	//---------------------------------------------------------------------
-	if( track )
+	if( track && !repeat )
 	{
 		linearCopy.GenerateMipmaps();
 
@@ -497,17 +552,17 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		//A synchronous read of 576 floats. It stalls until the copy and
 		//grid passes have run, which is early in the frame; the cost is on
 		//the record in the README's bench table.
-		std::vector< float > raw( static_cast< size_t >( kGridWidth ) * kGridHeight * 4 );
+		gridRaw.resize( static_cast< size_t >( kGridWidth ) * kGridHeight * 4 );
 		glPixelStorei( GL_PACK_ALIGNMENT, 1 );
-		glReadPixels( 0, 0, kGridWidth, kGridHeight, GL_RGBA, GL_FLOAT, raw.data() );
+		glReadPixels( 0, 0, kGridWidth, kGridHeight, GL_RGBA, GL_FLOAT, gridRaw.data() );
 
 		gridNow.resize( static_cast< size_t >( kGridWidth ) * kGridHeight );
 		for( size_t i = 0; i < gridNow.size(); ++i )
-			gridNow[ i ] = raw[ i * 4 ];
+			gridNow[ i ] = gridRaw[ i * 4 ];
 
 		estimateMotion( width, height );
 	}
-	else
+	else if( !track )
 	{
 		gridPreviousValid  = false;
 		trackVelocity[ 0 ] = trackVelocity[ 1 ] = 0.0;
@@ -536,7 +591,7 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	//In frames: the shader's time axis is one frame, and dt is what a frame
 	//is in seconds.
 	const double tauFrames = std::max( 1e-3, static_cast< double >( saccadeTime ) / std::max( 1e-4, static_cast< double >( dt ) ) );
-	eye.saccadeRemaining = saccadeRemaining;
+	eye.saccadeRemaining = instantSaccade;
 	eye.saccadeTau       = tauFrames;
 	eye.saccadeDir[ 0 ]  = saccadeDir[ 0 ];
 	eye.saccadeDir[ 1 ]  = saccadeDir[ 1 ];
@@ -567,8 +622,9 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		subT[ k * 4 + 1 ] = static_cast< float >( f.centre() );
 	}
 
-	//The saccade's travel this frame is spent.
-	if( saccadeRemaining > 0.0 )
+	//The saccade's travel this frame is spent -- once, by the instant's first
+	//draw.
+	if( !repeat && saccadeRemaining > 0.0 )
 	{
 		saccadeRemaining *= std::exp( -1.0 / tauFrames );
 		if( saccadeRemaining < 1e-3 )
@@ -612,20 +668,6 @@ FFResult Wheel::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		integrateShader.Set( "BlueRotate", -rotate );
 		integrateShader.Set( "MixAmount", mixAmount );
 		quad.Draw();
-	}
-
-	//The hook's previous frame, for next time.
-	if( interpolateForTest )
-	{
-		ScopedFBOBinding fbo( previousCopy.GetGLID(), ScopedFBOBinding::RB_REVERT );
-		previousCopy.ResizeViewPort();
-		ScopedShaderBinding shader( copyShader.GetGLID() );
-		ScopedSamplerActivation sampler( 0 );
-		Scoped2DTextureBinding texture( picture.Handle );
-		copyShader.Set( "InputTexture", 0 );
-		copyShader.Set( "Gamma", gamma );
-		quad.Draw();
-		glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
 	}
 
 	return FF_SUCCESS;

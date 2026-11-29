@@ -7,6 +7,9 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
+	#include <sys/types.h>
 #endif
 
 namespace wheel::diag
@@ -16,8 +19,10 @@ namespace
 constexpr const char* kAppName = "wheel";
 
 std::mutex g_mutex;
+std::string g_directory;
 std::string g_path;
-bool g_ready = false;
+bool g_ready     = false;
+bool g_announced = false;//the folder made and the "plugin loaded" line written
 
 std::string environmentVariable( const char* name )
 {
@@ -67,8 +72,17 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	//mkdir(2) on every prefix, rather than `mkdir -p` through std::system:
+	//a shell is a fork and an exec (milliseconds), and a quote in $HOME broke
+	//the command outright.
+	std::string partial;
+	for( size_t i = 0; i < path.size(); ++i )
+	{
+		partial += path[ i ];
+		if( path[ i ] == '/' && partial.size() > 1 )
+			(void)::mkdir( partial.c_str(), 0755 );
+	}
+	(void)::mkdir( path.c_str(), 0755 );
 #endif
 }
 
@@ -86,11 +100,31 @@ std::string timestamp( const char* format )
 	return buffer;
 }
 
+void line( std::ofstream& file, const char* level, const std::string& message )
+{
+	file << timestamp( "%Y-%m-%dT%H:%M:%S" ) << " " << level << " " << kAppName << ": " << message
+		 << std::endl;
+}
+
 void write( const char* level, const std::string& message )
 {
 	std::lock_guard<std::mutex> lock( g_mutex );
 	if( !g_ready )
 		return;
+
+	//The file's name, its folder and the line init() used to write, on the
+	//first line logged rather than in the constructor. See Diag.h. Even the
+	//date stamp waits: the first localtime_r of a process reads the zone
+	//file.
+	if( !g_announced )
+	{
+		createDirectories( g_directory );
+#if defined( _WIN32 )
+		g_path = g_directory + "\\" + kAppName + "." + timestamp( "%Y-%m-%d" ) + ".log";
+#else
+		g_path = g_directory + "/" + kAppName + "." + timestamp( "%Y-%m-%d" ) + ".log";
+#endif
+	}
 
 	// Opened and closed per line rather than held open. An effect logs a
 	// handful of lines per session, and a plugin holding a file handle open
@@ -99,29 +133,24 @@ void write( const char* level, const std::string& message )
 	std::ofstream file( g_path, std::ios::app );
 	if( !file )
 		return;
-	file << timestamp( "%Y-%m-%dT%H:%M:%S" ) << " " << level << " " << kAppName << ": " << message
-		 << std::endl;
+	if( !g_announced )
+	{
+		g_announced = true;
+		line( file, "INFO ", std::string( "plugin loaded build=" ) + __DATE__ + " " + __TIME__ );
+	}
+	line( file, level, message );
 }
 } // namespace
 
 void init()
 {
-	{
-		std::lock_guard<std::mutex> lock( g_mutex );
-		if( g_ready )
-			return;
+	std::lock_guard<std::mutex> lock( g_mutex );
+	if( g_ready )
+		return;
 
-		const std::string directory = logDirectory();
-		createDirectories( directory );
-#if defined( _WIN32 )
-		g_path = directory + "\\" + kAppName + "." + timestamp( "%Y-%m-%d" ) + ".log";
-#else
-		g_path = directory + "/" + kAppName + "." + timestamp( "%Y-%m-%d" ) + ".log";
-#endif
-		g_ready = true;
-	}
-
-	info( std::string( "plugin loaded build=" ) + __DATE__ + " " + __TIME__ );
+	//Strings and getenv only: nothing here touches the disk.
+	g_directory = logDirectory();
+	g_ready     = true;
 }
 
 void info( const std::string& message )

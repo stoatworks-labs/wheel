@@ -19,7 +19,11 @@
 namespace wheel::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Work out where the log file goes, once per process. Touches no disk:
+/// it runs in the plugin's constructor, which Arena 7.29 times out if it is
+/// slow (it deinitialises one instance on another thread while making the
+/// next). The folder and the "plugin loaded" line are made by the first line
+/// actually logged, which is InitGL's.
 void init();
 
 void info( const std::string& message );

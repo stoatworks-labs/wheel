@@ -1,0 +1,82 @@
+{
+  "SW Wheel": {
+    "kind": "effect",
+    "uid": "WH01",
+    "keep": [
+      "Red Width",
+      "Green Width",
+      "Blue Width",
+      "White Width",
+      "Audio",
+      "Mix",
+      "Output Gamma",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Pursuit Rainbow",
+        "params": {
+          "Wheel Type": "RGB",
+          "Eye Mode": "Pursuit"
+        }
+      },
+      {
+        "name": "Slow Wheel Breakup",
+        "params": {
+          "Wheel Type": "RGB",
+          "Wheel Speed": "1x",
+          "Eye Mode": "Pursuit",
+          "Pursuit Speed": 0.5
+        }
+      },
+      {
+        "name": "Six Segment Diagonal",
+        "params": {
+          "Wheel Type": "RGBCMY",
+          "Wheel Speed": "3x",
+          "Eye Mode": "Pursuit",
+          "Pursuit Speed": 0.375,
+          "Pursuit Angle": 0.125
+        }
+      },
+      {
+        "name": "RGBW Bright Whites",
+        "params": {
+          "Wheel Type": "RGBW",
+          "White Gain": 1.0,
+          "Eye Mode": "Pursuit"
+        }
+      },
+      {
+        "name": "Beat Saccades",
+        "params": {
+          "Wheel Type": "RGB",
+          "Wheel Speed": "1x",
+          "Eye Mode": "Saccade",
+          "Saccade Size": 0.6,
+          "Saccade Time": 0.5151
+        }
+      },
+      {
+        "name": "False Contouring",
+        "params": {
+          "Wheel Type": "RGB",
+          "Eye Mode": "Pursuit",
+          "Pursuit Speed": 0.1875,
+          "Bit Planes": true,
+          "Bit Depth": 4
+        }
+      },
+      {
+        "name": "Misconverged Three-Chip",
+        "params": {
+          "Chip Mode": "Three Chip",
+          "Eye Mode": "Still",
+          "Red dx": 0.625,
+          "Blue dy": 0.4375,
+          "Panel Rotate": 0.7
+        }
+      }
+    ]
+  }
+}

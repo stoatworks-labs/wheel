@@ -104,6 +104,13 @@ public:
 		return onset;
 	}
 
+	/// The clock's view of the last draw: its unit, its frame, whether it
+	/// jumped and whether it was a repeat of the instant before.
+	const Clock& ClockForTest() const
+	{
+		return clock;
+	}
+
 	unsigned long SaccadesForTest() const
 	{
 		return saccadeCount;
@@ -207,13 +214,17 @@ private:
 
 	Onset onset;
 
-	//The saccade in flight.
+	//The saccade in flight. `saccadeRemaining` is the travel left after this
+	//instant; `instantSaccade` is what this instant shows, which a repeat draw
+	//of the same instant has to show again rather than the decayed value.
 	bool firePending            = false;
 	double saccadeRemaining     = 0.0;
+	double instantSaccade       = 0.0;
 	double saccadeDir[ 2 ]      = { 1.0, 0.0 };
 	unsigned long saccadeCount  = 0;
 
 	//The Track eye's state across frames.
+	std::vector< float > gridRaw;//the readback, kept so a frame does not allocate
 	std::vector< float > gridNow;
 	std::vector< float > gridPrevious;
 	bool gridPreviousValid    = false;

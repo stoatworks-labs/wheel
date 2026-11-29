@@ -39,6 +39,23 @@
 #   --resize      a resize mid-run: the still eye still returns the input on
 #                 the first new frame, and the Track eye starts from zero.
 #   --names       no parameter name a host would truncate.
+#   --construct   the first constructor takes microseconds and touches no
+#                 disk: no log folder, no file, no shell (Arena 7.29 deletes
+#                 a prototype whose constructor is slow).
+#   --repeats     Resolume draws one instant two or more times (preview,
+#                 output, thumbnails): a saccade, the onsets and the Track eye
+#                 drawn three times an instant are the pictures and the state
+#                 of drawing it once, and the three draws agree.
+#   --hostclock   milliseconds from ~5e8, as Arena sends them, NOT declared:
+#                 the unit is measured, and the frame the plugin switches to
+#                 the host's clock is one host frame, not a jump.
+#   --glstate     the host's GL state survives every draw, and a host that
+#                 left blending, scissor, depth and culling on gets the
+#                 default host's picture.
+#   --alpha       a keyed, half-alpha (premultiplied) clip through a still
+#                 eye is the input, bitwise, and no transparent pixel gains
+#                 colour.
+#   --repeat 3    the whole suite again, every instant drawn three times.
 #   --negative    every one of those can fail (ten perturbations, twelve
 #                 assertions): a DMD that interpolates, the
 #                 wrong segment times, taps that sum past one, a wrong W
@@ -48,7 +65,9 @@
 #   --pipe        the fleet's filming format: a still eye through the pipe
 #                 is the input bitwise, a cue acts from its frame and not
 #                 before, Fire fires from a cue, a partial frame is dropped,
-#                 an unknown name is refused.
+#                 an unknown name is refused; and a take with saccades and
+#                 the Track eye is the same bytes with every instant drawn
+#                 once or three times.
 #   sweep.py      that no control is silently dead.
 #   registration  that the bundle contains a plugin at all -- a file-scope
 #                 CFFGLPluginInfo nothing names, which a linker may drop while
@@ -204,7 +223,7 @@ TEST="$BUILD/whtest"
 #---------------------------------------------------------------------------
 # The claims, and the negative controls.
 #---------------------------------------------------------------------------
-for check in still separation energy white converge saccade bits track resize names negative; do
+for check in construct still separation energy white converge saccade bits track resize names repeats hostclock glstate alpha negative; do
 	step "$check"
 	if "$TEST" --"$check" > /tmp/wheel-$check.txt 2>&1; then
 		grep -E '^   (ok|FAIL)' /tmp/wheel-$check.txt | sed 's/^   //' | sed 's/^/   /'
@@ -215,6 +234,21 @@ for check in still separation energy white converge saccade bits track resize na
 		fail "whtest --$check"
 	fi
 done
+
+#---------------------------------------------------------------------------
+# Every claim again, with every instant drawn three times at the same host
+# time -- what Resolume does for its preview, its output and its thumbnails.
+# A check that holds only when each instant is drawn once is a check of the
+# harness, not of the plugin in a host.
+#---------------------------------------------------------------------------
+step "repeat 3: every check, every instant drawn three times"
+if "$TEST" --all --repeat 3 > /tmp/wheel-repeat3.txt 2>&1; then
+	tail -2 /tmp/wheel-repeat3.txt | head -1 | sed 's/^/   /'
+	pass "whtest --all --repeat 3"
+else
+	grep -E '^   FAIL' /tmp/wheel-repeat3.txt
+	fail "whtest --all --repeat 3"
+fi
 
 step "sweep: no control silently dead"
 if python3 tools/sweep.py --binary "$TEST" > /tmp/wheel-sweep.txt 2>&1; then
@@ -274,6 +308,26 @@ check( code == 0 and same( out )[ :5 ] == [ True ] * 4 + [ False ], f"'4 Fire 1'
 
 code, out = run( "0 Eye Mdoe 1\n" )
 check( code == 2 and len( out ) == 0, "an unknown name is refused, exit 2, nothing written" )
+
+# Every instant drawn three times, as Resolume draws one for its preview, its
+# output and its thumbnails: the same take, byte for byte. Saccades by Fire
+# and by the click train, then the Track eye on a scrolling picture -- the
+# state a per-draw step would run fast.
+def take( repeat, cues ):
+    with tempfile.TemporaryDirectory() as d:
+        p = pathlib.Path( d ) / "cues.txt"
+        p.write_text( cues )
+        frames2 = [ bytes( frames[ f % N ][ ( ( y * W + ( x - 2 * f ) % W ) * 4 ) + c ] for y in range( H ) for x in range( W ) for c in range( 4 ) ) for f in range( 24 ) ]
+        r = subprocess.run( [ test, "--pipe", "--size", f"{W}x{H}", "--fps", "50", "--tone", "--repeat", str( repeat ), "--script", str( p ) ],
+                            input=b"".join( frames2 ), capture_output=True )
+        return r.returncode, r.stdout
+
+cues = "0 Eye Mode 3\n0 Saccade Size 0.3\n3 Fire 1\n4 Fire 0\n14 Eye Mode 2\n"
+code1, once = take( 1, cues )
+code3, thrice = take( 3, cues )
+check( code1 == 0 and code3 == 0 and len( once ) == 24 * size and once == thrice,
+       f"saccades and the Track eye, each instant drawn three times: the same {len( once ) // size} frames, byte for byte "
+       f"({sum( a != b for a, b in zip( once, thrice ) )} bytes differ)" )
 sys.exit( 1 if bad else 0 )
 PIPE_PY
 then
@@ -344,6 +398,22 @@ if [ "$(uname)" = "Darwin" ] && [ -d "$BUNDLE" ]; then
 	else
 		printf '   skipped: oxbow not built at %s\n' "$OXBOW"
 	fi
+fi
+
+#---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+#---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	pass "presets/arena/**.xml agrees with presets/arena.json"
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 printf '\n'

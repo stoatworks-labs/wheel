@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Beat Saccades" uniqueId="WH01" className="SW Wheel">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Wheel" type="DryWetEffect" uniqueTypeId="WH01" uniqueId="3894481607487" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Wheel" type="FFGLEffect" uniqueTypeId="WH01" uniqueId="2450273972739" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Wheel Type" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Wheel Speed" T="FLOAT" default="1" value="0" storeChoices="0"/>
+        <ParamRange name="White Gain" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Eye Mode" T="FLOAT" default="0" value="3" storeChoices="0"/>
+        <ParamRange name="Pursuit Speed" T="DOUBLE" default="0.25" value="0.25">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Pursuit Angle" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Saccade Size" T="DOUBLE" default="0.20000000298023224" value="0.6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Saccade Time" T="DOUBLE" default="0.41140809655189514" value="0.5151">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Bit Planes" T="BOOL" default="0" value="0"/>
+        <ParamRange name="Bit Depth" T="DOUBLE" default="6" value="6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Chip Mode" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Red dx" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Red dy" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Blue dx" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Blue dy" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Panel Rotate" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="WH01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>
