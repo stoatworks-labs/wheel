@@ -30,15 +30,15 @@ Resolume.*
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/wheel/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/wheel/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`wheel-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/wheel/releases/download/v0.1.0/wheel-0.1.0-macos-universal.dmg) | 218 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`wheel-macos-universal.zip`](https://github.com/stoatworks-labs/wheel/releases/latest/download/wheel-macos-universal.zip) | 179 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`wheel-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/wheel/releases/download/v0.1.1/wheel-0.1.1-macos-universal.dmg) | 266 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`wheel-macos-universal.zip`](https://github.com/stoatworks-labs/wheel/releases/latest/download/wheel-macos-universal.zip) | 218 KB |
 
 </details>
 
@@ -47,8 +47,8 @@ Resolume.*
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`wheel-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/wheel/releases/download/v0.1.0/wheel-0.1.0-windows-x86_64-setup.exe) | 224 KB |
-| x64 · .zip archive | [`wheel-windows-x86_64.zip`](https://github.com/stoatworks-labs/wheel/releases/latest/download/wheel-windows-x86_64.zip) | 116 KB |
+| x64 · .exe installer | [`wheel-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/wheel/releases/download/v0.1.1/wheel-0.1.1-windows-x86_64-setup.exe) | 270 KB |
+| x64 · .zip archive | [`wheel-windows-x86_64.zip`](https://github.com/stoatworks-labs/wheel/releases/latest/download/wheel-windows-x86_64.zip) | 142 KB |
 
 </details>
 
