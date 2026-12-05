@@ -8,7 +8,7 @@
 > checked v0.1.1's presets: in Arena 7.29 all seven are listed and each recalls exactly through
 > Arena's REST API, and each was drawn there as a still on a test picture, never watched moving.
 > On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1 with every
-> control as declared, on software rendering. v0.1.1 on Windows: WINDOWS_PENDING. Check it in
+> control as declared, on software rendering. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). Check it in
 > your own rig before you trust it in a show. The numbers are under [Status](#status).
 
 A single-chip DLP projector as an FFGL effect for [Resolume](https://resolume.com) Arena and
@@ -265,7 +265,7 @@ controls, failed on two: Saccade Size and Saccade Time read dead, because they o
 during a saccade, and a saccade needs either an audio onset (win-lab hasn't got a sound
 device) or a Fire press, which the gate doesn't send. `--saccade` and the sweep show both are
 live. Software rendering says nothing about a GPU or about speed. v0.1.1 on Windows:
-WINDOWS_PENDING.
+Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 
 **Not done yet:** on macOS, Resolume has only listed, recalled and drawn v0.1.1's presets as
 stills, and nobody has watched it move in Arena's window or in a show; there's no OpenFX port

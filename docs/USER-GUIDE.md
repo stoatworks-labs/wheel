@@ -26,7 +26,7 @@ rather than about edges. Rendered by the offline harness rather than captured fr
 > On macOS, Resolume has only checked v0.1.1's presets: in Arena 7.29 all seven are listed and
 > each recalls exactly through Arena's REST API, and each was drawn there as a still on a test
 > picture, never watched moving.
-> On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Two controls that only act during a saccade, Saccade Size and Saccade Time, couldn't be shown moving there, because nothing fired a saccade. v0.1.1 on Windows: WINDOWS_PENDING.
+> On Windows, a build of v0.1.0 loads, registers and renders in Resolume Arena 7.27.1, with every control matching what the plugin declares, on software rendering, so that says nothing about a GPU. Two controls that only act during a saccade, Saccade Size and Saccade Time, couldn't be shown moving there, because nothing fired a saccade. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -411,7 +411,7 @@ when it writes its presets), not when Resolume creates the effect.
   recall exactly, and each was drawn as a still on a test picture. Nobody has watched it move
   there or driven the controls by hand, so how the six groups read in the inspector, and whether
   Fire draws as a button, is untested, and the v0.1.1 fixes are proven by the harness, not in
-  Resolume. v0.1.1 on Windows: WINDOWS_PENDING.
+  Resolume. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 - **The eye is a model, not a measurement.** A pursuit is a constant speed; a saccade is a jump
   that slows exponentially, in a direction chosen for it; Track is one global estimate. Real eyes
   accelerate, overshoot and look at one thing while the background does another. Where each

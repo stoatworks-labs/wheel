@@ -16,7 +16,7 @@ correctly when the eye is still, and as the rainbow effect when it moves.
 Released at **v0.1.0** on 2026-09-23. **v0.1.1** adds Arena-native presets
 (seven, below) and the fixes under "Resolume's habits, found for v0.1.1" in
 the traps. On macOS Resolume has only checked its presets; v0.1.1 on Windows:
-WINDOWS_PENDING.
+Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 
 ---
 
@@ -463,7 +463,7 @@ check at 320×180 and 1280×720, and all 116 again under `--all --repeat 3`.
   shots`); none was checked moving. The repeat guard, the clock switch,
   `HostGLState` and the quiet constructor are proven by the harness against
   what Arena 7.29 does, not watched in Arena. v0.1.1 on Windows:
-  WINDOWS_PENDING. On Windows, v0.1.0's CI build
+  Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). On Windows, v0.1.0's CI build
   passed the fleet Arena gate 8 of 9 in Arena 7.27.1 on llvmpipe (2026-09-23):
   it loads, registers as `SW Wheel` / `WH01` / effect, all 30 host controls
   match the declaration, it renders and the log is clean. The ninth, controls,

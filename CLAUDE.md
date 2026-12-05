@@ -153,7 +153,7 @@ one texel — never fitted to a number this Mac printed. See AGENTS.md.
 - **On macOS, Resolume has only checked the presets** (v0.1.1, Arena 7.29: all seven listed
   and recalled exactly through REST, `arena_presets.py check`; drawn as stills, not checked
   moving). Everything else numeric is the offline harness against the real plugin class.
-  v0.1.1 on Windows: WINDOWS_PENDING. The Windows CI build of v0.1.0 passed the Arena gate 8
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). The Windows CI build of v0.1.0 passed the Arena gate 8
   of 9 on win-lab (Arena 7.27.1, llvmpipe) on 2026-09-23; the ninth read Saccade Size and
   Saccade Time dead because the gate never fires a saccade.
 - No OpenFX port, no Preset control. The browser demo is below; it has no repeat guard.
